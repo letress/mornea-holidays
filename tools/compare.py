@@ -2,7 +2,7 @@
 """Compare two generated holiday data sets, write a change list and decide if a human must review.
 
     compare.py --old data --new out [--changes changes.json] [--report report.md]
-               [--github-output FILE] [--max-new-days 3] [--max-changed-ratio 0.3]
+               [--github-output FILE] [--review-at 3] [--max-changed-ratio 0.3]
 
 Only calendars and years present in BOTH data sets are compared, because the data window moves
 forward every year (a whole new year appearing at the end is not a change). A holiday is identified
@@ -10,7 +10,7 @@ by its date and English name. A holiday that disappears from one date and appear
 same year under the same name is reported as "moved".
 
 A data set needs manual review (workflow environment `holiday-review`) when, in any one calendar,
-- more than --max-new-days new public days off appear (excluding moved ones), or
+- --review-at (default 3) or more new public days off appear (excluding moved ones), or
 - more than --max-changed-ratio of its records change, or
 - a calendar or a covered year disappears.
 
@@ -78,7 +78,7 @@ def main() -> int:
     parser.add_argument("--changes", type=Path)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--github-output", type=Path)
-    parser.add_argument("--max-new-days", type=int, default=3)
+    parser.add_argument("--review-at", type=int, default=3, help="review when this many new public days off appear")
     parser.add_argument("--max-changed-ratio", type=float, default=0.3)
     args = parser.parse_args()
 
@@ -100,8 +100,8 @@ def main() -> int:
                 reasons.append(f"{label}: no data any more for {diff['years_lost']}")
             added_public = [r for r in diff["added"] if r[3] == "p"]
             touched = len(diff["added"]) + len(diff["removed"]) + len(diff["moved"])
-            if len(added_public) > args.max_new_days:
-                reasons.append(f"{label}: {len(added_public)} new public days off (limit {args.max_new_days})")
+            if len(added_public) >= args.review_at:
+                reasons.append(f"{label}: {len(added_public)} new public days off (review from {args.review_at})")
             if diff["old_count"] and touched / diff["old_count"] > args.max_changed_ratio:
                 reasons.append(f"{label}: {touched} of {diff['old_count']} records changed")
             for kind in ("added", "removed"):

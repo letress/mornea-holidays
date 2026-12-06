@@ -50,9 +50,15 @@ published data (`tools/compare.py`) and writes a change list. If nothing alarmin
 and publishes by itself. It stops and waits for a manual approval (environment `holiday-review`) when,
 in any one calendar,
 
-- more than 3 new public days off appear, or
+- 3 or more new public days off appear, or
 - more than 30 % of the records change, or
 - a calendar or a covered year disappears.
+
+**How you find out and approve:** the workflow opens an issue (assigned to the owner, with the change
+list) and GitHub also sends its normal "review required" notification (email, web and the GitHub mobile
+app). Open the linked workflow run, click *Review deployments*, tick `holiday-review` and choose
+*Approve and deploy* or *Reject*. Until then the published data stays as it is. To try the flow without
+risk, run the workflow by hand with *test_review* ticked.
 
 If the data did not change, only `checked` and `sequence` in the manifest are refreshed, so the app
 can tell "verified recently" from "stale".

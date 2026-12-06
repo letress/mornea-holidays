@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
+    inputs:
+      test_review:
+        description: "Pretend the data needs review, to try the approval flow (nothing is changed)"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ["data/**"]
@@ -22,6 +27,9 @@ jobs:
   generate:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     outputs:
       changed: ${{ steps.compare.outputs.changed }}
       needs_review: ${{ steps.compare.outputs.needs_review }}
@@ -41,7 +49,26 @@ jobs:
         run: |
           python tools/compare.py --old data --new out --changes out/changes.json \
             --report report.md --github-output "$GITHUB_OUTPUT"
+          if [ "${{ inputs.test_review }}" = "true" ]; then
+            echo "needs_review=true" >> "$GITHUB_OUTPUT"
+            printf '\n## Needs manual review\n- TEST: approval flow was requested by hand, nothing will change\n' >> report.md
+          fi
           cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Open an issue asking for review
+        if: steps.compare.outputs.needs_review == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          prefix=""
+          [ "${{ inputs.test_review }}" = "true" ] && prefix="[TEST] "
+          {
+            cat report.md
+            printf '\n---\n**Approve or reject:** open %s, click "Review deployments", tick `holiday-review` and choose Approve and deploy (or Reject). Until then the published data stays as it is.\n' "$run_url"
+          } > issue.md
+          gh label create data --color 0e8a16 --description "Holiday data" 2>/dev/null || true
+          gh issue create --title "${prefix}Holiday data needs review ($(date -u +%F))" \
+            --label data --assignee "$GITHUB_REPOSITORY_OWNER" --body-file issue.md
       - uses: actions/upload-artifact@v4
         with:
           name: generated

@@ -1,0 +1,3 @@
+{
+  "_comment": "Weekend days that are normal working days, per calendar key (e.g. \"CN\"). python-holidays does not provide them, so add them here from the official announcement, then re-run generate.py. Format: {\"CN\": [\"2026-02-14\", \"2026-02-28\"]}. Empty for now: no verified data has been entered."
+}

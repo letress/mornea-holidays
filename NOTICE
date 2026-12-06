@@ -1,0 +1,7 @@
+The holiday data in data/ is generated with python-holidays
+(https://github.com/vacanza/holidays), copyright its authors (the Vacanza team and
+individual contributors), released under the MIT License. See the python-holidays
+repository for its license text and contributors.
+
+Dates of moved working days, where present, come from official announcements and are
+listed in generator/extra_workdays.json.

@@ -1,0 +1,115 @@
+name: Update and publish holiday data
+
+# Every Monday: regenerate with the newest python-holidays, compare with the published data and,
+# if nothing alarming changed, sign and publish. Big changes wait for a manual approval
+# (environment "holiday-review"). Pushes to main that touch data/ just re-deploy the site.
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["data/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+      needs_review: ${{ steps.compare.outputs.needs_review }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install uv
+        run: python -m pip install --disable-pip-version-check uv
+      - name: Regenerate with the latest python-holidays
+        run: |
+          uv run --no-project --with holidays python -I generator/generate.py \
+            --base-year "$(date -u +%Y)" --generated "$(date -u +%F)" --out out
+      - name: Compare with the published data
+        id: compare
+        run: |
+          python tools/compare.py --old data --new out --changes out/changes.json \
+            --report report.md --github-output "$GITHUB_OUTPUT"
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated
+          path: |
+            out
+            report.md
+          if-no-files-found: error
+
+  apply:
+    needs: generate
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    # Big changes need an approval; ordinary ones run straight through.
+    environment: ${{ needs.generate.outputs.needs_review == 'true' && 'holiday-review' || 'holiday-auto' }}
+    permissions:
+      contents: write
+    env:
+      HOLIDAYS_SIGNING_KEY: ${{ secrets.HOLIDAYS_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated
+          path: generated
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install uv
+        run: python -m pip install --disable-pip-version-check uv
+      - name: Replace the data if it changed
+        if: needs.generate.outputs.changed == 'true'
+        run: |
+          # Keep manifest.* until it is re-signed below; replace everything else.
+          find data -maxdepth 1 -type f ! -name 'manifest.*' -delete
+          cp generated/out/*.json data/
+      - name: Sign the manifest
+        run: |
+          test -n "$HOLIDAYS_SIGNING_KEY" || { echo "::error::Secret HOLIDAYS_SIGNING_KEY is not set"; exit 1; }
+          uv run --no-project --with cryptography python -I tools/sign.py manifest --data data --checked "$(date -u +%F)"
+          uv run --no-project --with cryptography python -I tools/sign.py verify --data data --public-key public_key.txt
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "Nothing to commit"; exit 0; fi
+          git commit -m "Holiday data $(date -u +%F)" -m "$(cat generated/report.md | head -c 3000)"
+          git push
+
+  deploy:
+    needs: [apply]
+    # Runs after a successful apply, or alone after a push to main.
+    if: ${{ !cancelled() && (needs.apply.result == 'success' || needs.apply.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: data
+      - id: deployment
+        uses: actions/deploy-pages@v4

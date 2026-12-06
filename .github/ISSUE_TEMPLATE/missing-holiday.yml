@@ -1,0 +1,31 @@
+name: Missing or wrong holiday
+description: A holiday is missing, wrong or on the wrong date in the Mornea alarm clock app
+title: "[holiday] "
+labels: ["data"]
+body:
+  - type: input
+    id: country
+    attributes:
+      label: Country (and region, if relevant)
+      placeholder: "Czechia, or United States - California"
+    validations:
+      required: true
+  - type: input
+    id: date
+    attributes:
+      label: Date and holiday name
+      placeholder: "2027-04-05 Easter Monday"
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Official source
+      description: A link to a law, a government page or another reliable source. Please do not paste personal data.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        The data is generated from [python-holidays](https://github.com/vacanza/holidays).
+        Many corrections are best reported (or fixed) there too, so every user of the library benefits.
